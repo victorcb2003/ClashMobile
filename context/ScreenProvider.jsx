@@ -12,6 +12,7 @@ import Tournois from '../screen/Tournois';
 import Match from '../screen/Match';
 import Equipe from '../screen/Equipe';
 import MatchDisplay from '../screen/MatchDisplay';
+import TournoisDisplay from '../screen/TournoisDisplay';
 import EquipeDisplay from '../screen/EquipeDisplay';
 import Profil from '../screen/Profil';
 import Admin from '../screen/Admin';
@@ -19,7 +20,7 @@ import Calendrier from '../screen/Calendrier';
 
 const Tab = createMaterialTopTabNavigator();
 
-const HIDDEN = new Set(['MatchDisplay', 'EquipeDisplay']);
+const HIDDEN = new Set(['MatchDisplay', 'EquipeDisplay', 'TournoisDisplay']);
 
 const routeIcons = {
   Login:       'login',
@@ -104,12 +105,17 @@ export default function ScreenProvider() {
             <Tab.Screen
               name="MatchDisplay"
               component={MatchDisplay}
-              options={{ tabBarVisible: false, swipeEnabled: false }}
+              options={{ tabBarVisible: false, swipeEnabled: false, animationEnabled: false }}
+            />
+            <Tab.Screen
+              name="TournoisDisplay"
+              component={TournoisDisplay}
+              options={{ tabBarVisible: false, swipeEnabled: false, animationEnabled: false }}
             />
             <Tab.Screen
               name="EquipeDisplay"
               component={EquipeDisplay}
-              options={{ tabBarVisible: false, swipeEnabled: false }}
+              options={{ tabBarVisible: false, swipeEnabled: false, animationEnabled: false }}
             />
           </>
         )}

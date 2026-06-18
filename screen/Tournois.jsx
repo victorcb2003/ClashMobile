@@ -6,12 +6,12 @@ import { createTournois, getTournaments } from '../services/tournoisService'
 import { findByTournoisId } from '../services/matchService'
 import { getUser } from '../services/authService'
 
-export default function Tournois() {
-  const [all,       setAll]       = useState([])
-  const [user,      setUser]      = useState(null)
-  const [matches,   setMatches]   = useState({})
-  const [creating,  setCreating]  = useState(false)
-  const [nom,  setNom]  = useState('')
+export default function Tournois({ navigation }) {
+  const [all, setAll] = useState([])
+  const [user, setUser] = useState(null)
+  const [matches, setMatches] = useState({})
+  const [creating, setCreating] = useState(false)
+  const [nom, setNom] = useState('')
   const [date, setDate] = useState('')
   const [lieu, setLieu] = useState('')
 
@@ -38,9 +38,53 @@ export default function Tournois() {
   useEffect(() => { load() }, [])
 
   const now = new Date()
-  const my      = useMemo(() => all.filter(t => t?.Organisateurs?.id === user?.id), [all, user])
-  const current = useMemo(() => all.filter(t => t?.Organisateurs?.id !== user?.id && new Date(t.date_debut) <= now), [all, user])
-  const future  = useMemo(() => all.filter(t => t?.Organisateurs?.id !== user?.id && new Date(t.date_debut) > now), [all, user])
+  const my = useMemo(() => all.filter(t => t?.Organisateurs[0]?.id === user?.id), [all, user])
+  const current = useMemo(() => all.filter(t => t?.Organisateurs[0]?.id !== user?.id && new Date(t.date) <= now), [all, user])
+  const future = useMemo(() => all.filter(t => t?.Organisateurs[0]?.id !== user?.id && new Date(t.date) > now), [all, user])
+  const finished = useMemo(
+    () =>
+      all.filter(t => {
+        if (t?.Organisateurs[0]?.id === user?.id) return false
+        const tMatches = matches[t.id] || []
+        return tMatches.length > 0 &&
+          tMatches.every(m => new Date(m.date_heure) <= now)
+      }),
+    [all, user, matches]
+  )
+  const getTournamentStatus = (t, tMatches, now) => {
+    if (!tMatches || tMatches.length === 0) return 'future'
+
+    const upcoming = tMatches.some(m => new Date(m.date_heure) > now)
+    const past = tMatches.every(m => new Date(m.date_heure) <= now)
+
+    if (past) return 'finished'
+    if (upcoming) return 'current'
+    return 'current'
+  }
+  const categorized = useMemo(() => {
+    const res = {
+      my: [],
+      current: [],
+      future: [],
+      finished: []
+    }
+
+    all.forEach(t => {
+      const tMatches = matches[t.id] || []
+
+      const status = getTournamentStatus(t, tMatches, now)
+
+      const isMine = t?.Organisateurs?.[0]?.id === user?.id
+
+      if (isMine) {
+        res.my.push(t)
+      } else {
+        res[status].push(t)
+      }
+    })
+
+    return res
+  }, [all, matches, user])
 
   const handleCreate = async () => {
     if (!nom || !date || !lieu) { Alert.alert('Tournoi', 'Remplis tous les champs'); return }
@@ -56,37 +100,40 @@ export default function Tournois() {
     const hue = (t.id * 32) % 255
     const tMatches = matches[t.id] || []
     const now2 = new Date()
-    const upcoming = tMatches.filter(m => new Date(m.date_heure) > now2).sort((a,b) => new Date(a.date_heure) - new Date(b.date_heure))
-    const past     = tMatches.filter(m => new Date(m.date_heure) <= now2).sort((a,b) => new Date(b.date_heure) - new Date(a.date_heure))
+    const upcoming = tMatches.filter(m => new Date(m.date_heure) > now2).sort((a, b) => new Date(a.date_heure) - new Date(b.date_heure))
+    const past = tMatches.filter(m => new Date(m.date_heure) <= now2).sort((a, b) => new Date(b.date_heure) - new Date(a.date_heure))
+    const isFinished = tMatches.length > 0 && upcoming.length === 0
     return (
-      <View style={[tc.card, { borderColor: `hsl(${hue},50%,40%)`, backgroundColor: `hsla(${hue},15%,12%,0.7)` }]}>
-        <Text style={[tc.name, { color: `hsl(${hue},80%,88%)` }]}>{t.nom}</Text>
-        <Text style={tc.sub}>
-          Début : {t.date_debut ? new Date(t.date_debut).toLocaleDateString('fr-FR') : '—'} · {t.lieu}
-        </Text>
-        {tMatches.length === 0 ? (
-          <Text style={tc.noMatch}>Aucun match enregistré</Text>
-        ) : (
-          <View style={tc.matchRow}>
-            <View style={tc.matchCol}>
-              <Text style={tc.colLabel}>À venir ({upcoming.length})</Text>
-              {upcoming.slice(0,3).map(m => (
-                <Text key={m.id} style={tc.matchChip}>
-                  {new Date(m.date_heure).toLocaleDateString('fr-FR',{day:'numeric',month:'short'})}
-                </Text>
-              ))}
+      <Pressable onPress={() => navigation.navigate('TournoisDisplay', { tournament: t, matches: tMatches })}>
+        <View style={[tc.card, { borderColor: `hsl(${hue},50%,40%)`, backgroundColor: `hsla(${hue},15%,12%,0.7)` }]}>
+          <Text style={[tc.name, { color: `hsl(${hue},80%,88%)` }]}>{t.nom}</Text>
+          <Text style={tc.sub}>
+            Début : {t.date_debut ? new Date(t.date_debut).toLocaleDateString('fr-FR') : '—'} · {t.lieu}
+          </Text>
+          {tMatches.length === 0 ? (
+            <Text style={tc.noMatch}>Aucun match enregistré</Text>
+          ) : (
+            <View style={tc.matchRow}>
+              <View style={tc.matchCol}>
+                <Text style={tc.colLabel}>À venir ({upcoming.length})</Text>
+                {upcoming.slice(0, 3).map(m => (
+                  <Text key={m.id} style={tc.matchChip}>
+                    {new Date(m.date_heure).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' })}
+                  </Text>
+                ))}
+              </View>
+              <View style={tc.matchCol}>
+                <Text style={tc.colLabel}>Terminés ({past.length})</Text>
+                {past.slice(0, 3).map(m => (
+                  <Text key={m.id} style={tc.matchChip}>
+                    {new Date(m.date_heure).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' })}
+                  </Text>
+                ))}
+              </View>
             </View>
-            <View style={tc.matchCol}>
-              <Text style={tc.colLabel}>Terminés ({past.length})</Text>
-              {past.slice(0,3).map(m => (
-                <Text key={m.id} style={tc.matchChip}>
-                  {new Date(m.date_heure).toLocaleDateString('fr-FR',{day:'numeric',month:'short'})}
-                </Text>
-              ))}
-            </View>
-          </View>
-        )}
-      </View>
+          )}
+        </View>
+      </Pressable>
     )
   }
 
@@ -140,9 +187,10 @@ export default function Tournois() {
         </View>
       )}
 
-      <Section title="Mes tournois" data={my} />
-      <Section title="Tournois en cours" data={current} />
-      <Section title="Tournois à venir"  data={future} />
+      <Section title="Mes tournois" data={categorized.my} />
+      <Section title="Tournois en cours" data={categorized.current} />
+      <Section title="Tournois à venir" data={categorized.future} />
+      <Section title="Tournois terminés" data={categorized.finished} />
     </ScrollView>
   )
 }
