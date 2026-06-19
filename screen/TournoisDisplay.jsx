@@ -24,15 +24,15 @@ function TournoisDisplay({ route, navigation }) {
             const [u, e, t] = await Promise.all([
                 getUser(),
                 findAllEquipe(),
-                findTournoisById(tournament.id)
+                findTournoisById(tournament?.id)
             ]);
 
             setUser(u?.user?.[0] || null);
 
             setEquipesData(e?.equipes || []);
-            setEquipesMap(Object.fromEntries((e?.equipes || []).map(eq => [eq.id, eq])));
+            setEquipesMap(Object.fromEntries((e?.equipes || []).map(eq => [eq?.id, eq])));
             setMatches(t?.data.Matchs)
-            setParticipantes(t?.data.Equipes_Participantes || []);
+            setParticipantes(t?.data?.Equipes_Participantes || []);
         } catch (e) {
             console.error(e);
         }

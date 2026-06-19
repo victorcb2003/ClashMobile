@@ -116,16 +116,16 @@ export default function Tournois({ navigation }) {
             <View style={tc.matchRow}>
               <View style={tc.matchCol}>
                 <Text style={tc.colLabel}>À venir ({upcoming.length})</Text>
-                {upcoming.slice(0, 3).map(m => (
-                  <Text key={m.id} style={tc.matchChip}>
+                {upcoming.slice(0, 3).map((m,index) => (
+                  <Text key={index} style={tc.matchChip}>
                     {new Date(m.date_heure).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' })}
                   </Text>
                 ))}
               </View>
               <View style={tc.matchCol}>
                 <Text style={tc.colLabel}>Terminés ({past.length})</Text>
-                {past.slice(0, 3).map(m => (
-                  <Text key={m.id} style={tc.matchChip}>
+                {past.slice(0, 3).map((m,index) => (
+                  <Text key={index} style={tc.matchChip}>
                     {new Date(m.date_heure).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' })}
                   </Text>
                 ))}

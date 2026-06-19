@@ -3,7 +3,6 @@ import { ScrollView, StyleSheet, Text, View } from 'react-native'
 import { getUser } from '../services/authService'
 import CalendarStrip from '../components/Calendar'
 import MatchSummaryCard from '../components/MatchSummaryCard'
-import NewsCard from '../components/NewCards'
 
 export default function Home({ navigation }) {
   const [matches, setMatches] = useState([])
@@ -24,7 +23,6 @@ export default function Home({ navigation }) {
         <Text style={s.sectionTitle}>Mes matchs</Text>
         <MatchSummaryCard matches={matches} navigation={navigation} />
       </View>
-      <NewsCard />
     </ScrollView>
   )
 }

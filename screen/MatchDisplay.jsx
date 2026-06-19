@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native'
+import { Alert, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native'
 import { getMatchById, updateMatch } from '../services/matchService'
 import { infoEquipe } from '../services/equipeService'
 import { findTournoisById } from '../services/tournoisService'
-import { createBut, deleteBut, getButByMatch } from '../services/butService'
+import { createBut, deleteBut, getButByMatch, updateBut } from '../services/butService'
 import { getUser } from '../services/authService'
 
 export default function MatchDisplay({ route }) {
@@ -20,10 +20,20 @@ export default function MatchDisplay({ route }) {
     const [joueurId, setJoueurId] = useState('')
     const [editLieu, setEditLieu] = useState('')
 
+    const [editModal, setEditModal] = useState(false)
+    const [editBut, setEditBut] = useState(null)
+    const [editMinute, setEditMinute] = useState('')
+    const [editType, setEditType] = useState('0')
+    const [editJoueurId, setEditJoueurId] = useState('')
+
     const load = async () => {
         if (!matchId) return
         try {
-            const [mRes, bRes, uRes] = await Promise.all([getMatchById(matchId), getButByMatch(matchId), getUser()])
+            const [mRes, bRes, uRes] = await Promise.all([
+                getMatchById(matchId),
+                getButByMatch(matchId),
+                getUser(),
+            ])
             const m = mRes?.data?.match?.[0]
             setMatch(m)
             setButs(bRes?.buts || [])
@@ -67,18 +77,32 @@ export default function MatchDisplay({ route }) {
         return p ? `${p.prenom} ${p.nom}` : `Joueur #${id}`
     }
 
+    const getMinuteBut = (butDateHeure) => {
+        if (!match?.date_heure || !butDateHeure) return '?'
+        const diff = new Date(butDateHeure) - new Date(match.date_heure)
+        return Math.max(0, Math.round(diff / 60000))
+    }
+
+    const buildDateHeure = (minuteStr) => {
+        const base = new Date(match.date_heure)
+        const date = new Date(base.getTime() + Number(minuteStr) * 60000)
+        const pad = n => String(n).padStart(2, '0')
+        return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`
+    }
+
     const addBut = async () => {
         if (!joueurId || minute === '') return
         try {
-            const base = new Date(match.date_heure)
-            const date = new Date(base.getTime() + Number(minute) * 60000)
-            const pad = n => String(n).padStart(2, '0')
-            const date_heure = `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`
-            await createBut({ date_heure, User_id: Number(joueurId), Type_But: Number(typeBut), Match_id: matchId })
+            await createBut({
+                date_heure: buildDateHeure(minute),
+                User_id: Number(joueurId),
+                Type_But: Number(typeBut),
+                Match_id: matchId,
+            })
             setMinute('')
             setJoueurId('')
             await load()
-        } catch (e) {
+        } catch {
             Alert.alert('Match', "Impossible d'ajouter le but")
         }
     }
@@ -93,6 +117,53 @@ export default function MatchDisplay({ route }) {
         await load()
     }
 
+    const openEditModal = (but) => {
+        setEditBut(but)
+        setEditMinute(String(getMinuteBut(but.date_heure)))
+        setEditType(String(but.Type_But ?? '0'))
+        setEditJoueurId(String(but.User_id))
+        setEditModal(true)
+    }
+
+    const saveEditBut = async () => {
+        if (!editBut || editMinute === '') return
+        try {
+            await updateBut({
+                But_id: editBut.id,
+                date_heure: buildDateHeure(editMinute),
+                User_id: Number(editJoueurId),
+                Type_But: Number(editType),
+            })
+            setEditModal(false)
+            setEditBut(null)
+            await load()
+        } catch {
+            Alert.alert('Match', "Impossible de modifier le but")
+        }
+    }
+
+    const butsEquipe1 = buts.filter(b => (equipe1?.Joueurs || []).some(j => j.id == b.User_id))
+    const butsEquipe2 = buts.filter(b => (equipe2?.Joueurs || []).some(j => j.id == b.User_id))
+
+    const renderBut = (item) => (
+        <View key={item.id} style={s.butCard}>
+            <Text style={s.butName}>{getPlayerName(item.User_id)}</Text>
+            <Text style={s.butSub}>
+                {item.Type_But ? 'Penalty' : 'Normal'} · {getMinuteBut(item.date_heure)}'
+            </Text>
+            {canManage && (
+                <View style={s.butActions}>
+                    <Pressable style={s.btnEdit} onPress={() => openEditModal(item)}>
+                        <Text style={s.btnText}>✎</Text>
+                    </Pressable>
+                    <Pressable style={s.btnDanger} onPress={() => removeBut(item.id)}>
+                        <Text style={s.btnText}>✕</Text>
+                    </Pressable>
+                </View>
+            )}
+        </View>
+    )
+
     if (!match) return (
         <View style={s.center}>
             <Text style={{ color: '#fff' }}>Chargement...</Text>
@@ -101,6 +172,7 @@ export default function MatchDisplay({ route }) {
 
     return (
         <ScrollView style={s.container} contentContainerStyle={s.content}>
+
             {/* Score header */}
             <View style={s.scoreCard}>
                 <Text style={s.teamsTitle}>
@@ -110,7 +182,7 @@ export default function MatchDisplay({ route }) {
                 {tournois?.nom ? <Text style={s.tournoisText}>{tournois.nom}</Text> : null}
             </View>
 
-            {/* Info lieu */}
+            {/* Infos */}
             <View style={s.infoRow}>
                 <View style={s.infoBlock}>
                     <Text style={s.infoLabel}>Lieu</Text>
@@ -145,26 +217,48 @@ export default function MatchDisplay({ route }) {
             {canManage && (
                 <View style={s.card}>
                     <Text style={s.section}>Ajouter un but</Text>
-                    <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 8 }}>
-                        <View style={{ flexDirection: 'row', gap: 6 }}>
-                            {allPlayers.map(item => (
-                                <Pressable
-                                    key={item.id}
-                                    onPress={() => setJoueurId(String(item.id))}
-                                    style={[s.pill, joueurId === String(item.id) && s.pillSelected]}
-                                >
-                                    <Text style={s.pillText}>{item.prenom}</Text>
-                                </Pressable>
-                            ))}
+
+                    <View style={s.butsGrid}>
+                        <View style={s.butsCol}>
+                            <Text style={s.butsColTitle}>{equipe1?.nom || 'Équipe 1'}</Text>
+                            <View style={{ gap: 6 }}>
+                                {(equipe1?.Joueurs || []).map(item => (
+                                    <Pressable
+                                        key={item.id}
+                                        onPress={() => setJoueurId(String(item.id))}
+                                        style={[s.pill, joueurId === String(item.id) && s.pillSelected]}
+                                    >
+                                        <Text style={s.pillText}>{item.prenom} {item.nom}</Text>
+                                    </Pressable>
+                                ))}
+                            </View>
                         </View>
-                    </ScrollView>
+
+                        <View style={s.butsDivider} />
+
+                        <View style={s.butsCol}>
+                            <Text style={s.butsColTitle}>{equipe2?.nom || 'Équipe 2'}</Text>
+                            <View style={{ gap: 6 }}>
+                                {(equipe2?.Joueurs || []).map(item => (
+                                    <Pressable
+                                        key={item.id}
+                                        onPress={() => setJoueurId(String(item.id))}
+                                        style={[s.pill, joueurId === String(item.id) && s.pillSelected]}
+                                    >
+                                        <Text style={s.pillText}>{item.prenom} {item.nom}</Text>
+                                    </Pressable>
+                                ))}
+                            </View>
+                        </View>
+                    </View>
+
                     <TextInput
                         placeholder="Minute"
                         placeholderTextColor="#9ca3af"
                         value={minute}
                         onChangeText={setMinute}
                         keyboardType="numeric"
-                        style={s.input}
+                        style={[s.input, { marginTop: 12 }]}
                     />
                     <View style={s.typeRow}>
                         <Pressable style={[s.pill, typeBut === '0' && s.pillSelected]} onPress={() => setTypeBut('0')}>
@@ -180,23 +274,105 @@ export default function MatchDisplay({ route }) {
                 </View>
             )}
 
-            {/* Liste des buts */}
+            {/* Liste des buts par équipe */}
             <Text style={s.section}>Buts</Text>
             {buts.length === 0 ? (
                 <Text style={s.empty}>Aucun but enregistré.</Text>
-            ) : buts.map(item => (
-                <View key={item.id} style={s.butRow}>
-                    <View style={s.butInfo}>
-                        <Text style={s.butName}>{getPlayerName(item.User_id)}</Text>
-                        <Text style={s.butSub}>{item.Type_But ? 'Penalty' : 'Normal'}</Text>
+            ) : (
+                <View style={s.butsGrid}>
+                    <View style={s.butsCol}>
+                        <Text style={s.butsColTitle}>{equipe1?.nom || 'Équipe 1'}</Text>
+                        {butsEquipe1.length === 0
+                            ? <Text style={s.empty}>–</Text>
+                            : butsEquipe1.map(renderBut)
+                        }
                     </View>
-                    {canManage && (
-                        <Pressable style={s.btnDanger} onPress={() => removeBut(item.id)}>
-                            <Text style={s.btnText}>Supprimer</Text>
-                        </Pressable>
-                    )}
+
+                    <View style={s.butsDivider} />
+
+                    <View style={s.butsCol}>
+                        <Text style={s.butsColTitle}>{equipe2?.nom || 'Équipe 2'}</Text>
+                        {butsEquipe2.length === 0
+                            ? <Text style={s.empty}>–</Text>
+                            : butsEquipe2.map(renderBut)
+                        }
+                    </View>
                 </View>
-            ))}
+            )}
+
+            {/* Modal édition but */}
+            <Modal visible={editModal} transparent animationType="fade" onRequestClose={() => setEditModal(false)}>
+                <View style={s.modalOverlay}>
+                    <View style={s.modalCard}>
+                        <Text style={s.modalTitle}>Modifier le but</Text>
+
+                        <Text style={s.modalLabel}>Joueur</Text>
+                        <View style={[s.butsGrid, { marginBottom: 12 }]}>
+                            <View style={s.butsCol}>
+                                <Text style={s.butsColTitle}>{equipe1?.nom || 'Équipe 1'}</Text>
+                                <View style={{ gap: 6 }}>
+                                    {(equipe1?.Joueurs || []).map(item => (
+                                        <Pressable
+                                            key={item.id}
+                                            onPress={() => setEditJoueurId(String(item.id))}
+                                            style={[s.pill, editJoueurId === String(item.id) && s.pillSelected]}
+                                        >
+                                            <Text style={s.pillText}>{item.prenom} {item.nom}</Text>
+                                        </Pressable>
+                                    ))}
+                                </View>
+                            </View>
+
+                            <View style={s.butsDivider} />
+
+                            <View style={s.butsCol}>
+                                <Text style={s.butsColTitle}>{equipe2?.nom || 'Équipe 2'}</Text>
+                                <View style={{ gap: 6 }}>
+                                    {(equipe2?.Joueurs || []).map(item => (
+                                        <Pressable
+                                            key={item.id}
+                                            onPress={() => setEditJoueurId(String(item.id))}
+                                            style={[s.pill, editJoueurId === String(item.id) && s.pillSelected]}
+                                        >
+                                            <Text style={s.pillText}>{item.prenom} {item.nom}</Text>
+                                        </Pressable>
+                                    ))}
+                                </View>
+                            </View>
+                        </View>
+
+                        <Text style={s.modalLabel}>Minute</Text>
+                        <TextInput
+                            value={editMinute}
+                            onChangeText={setEditMinute}
+                            keyboardType="numeric"
+                            style={s.input}
+                            placeholder="Minute du but"
+                            placeholderTextColor="#9ca3af"
+                        />
+
+                        <Text style={s.modalLabel}>Type</Text>
+                        <View style={[s.typeRow, { marginBottom: 16 }]}>
+                            <Pressable style={[s.pill, editType === '0' && s.pillSelected]} onPress={() => setEditType('0')}>
+                                <Text style={s.pillText}>Normal</Text>
+                            </Pressable>
+                            <Pressable style={[s.pill, editType === '1' && s.pillSelected]} onPress={() => setEditType('1')}>
+                                <Text style={s.pillText}>Penalty</Text>
+                            </Pressable>
+                        </View>
+
+                        <View style={s.modalActions}>
+                            <Pressable style={s.btnCancel} onPress={() => setEditModal(false)}>
+                                <Text style={s.btnText}>Annuler</Text>
+                            </Pressable>
+                            <Pressable style={[s.btn, { flex: 1 }]} onPress={saveEditBut}>
+                                <Text style={s.btnText}>Enregistrer</Text>
+                            </Pressable>
+                        </View>
+                    </View>
+                </View>
+            </Modal>
+
         </ScrollView>
     )
 }
@@ -255,35 +431,81 @@ const s = StyleSheet.create({
         alignItems: 'center',
     },
     btnText: { color: '#fff', fontWeight: '700' },
+    btnEdit: {
+        backgroundColor: '#1e3a5f',
+        borderRadius: 8,
+        paddingVertical: 6,
+        paddingHorizontal: 10,
+    },
     btnDanger: {
         backgroundColor: '#7f1d1d',
         borderRadius: 8,
-        paddingVertical: 8,
-        paddingHorizontal: 12,
+        paddingVertical: 6,
+        paddingHorizontal: 10,
+    },
+    btnCancel: {
+        backgroundColor: '#374151',
+        borderRadius: 8,
+        paddingVertical: 10,
+        paddingHorizontal: 16,
+        alignItems: 'center',
     },
     pill: {
         backgroundColor: '#334155',
         borderRadius: 20,
         paddingHorizontal: 12,
         paddingVertical: 6,
-        marginRight: 6,
     },
     pillSelected: { backgroundColor: '#166534' },
     pillText: { color: '#fff', fontSize: 12 },
     typeRow: { flexDirection: 'row', marginBottom: 10, gap: 8 },
 
-    butRow: {
-        flexDirection: 'row',
-        alignItems: 'center',
+    butsGrid: { flexDirection: 'row', gap: 10, alignItems: 'flex-start' },
+    butsCol: { flex: 1 },
+    butsColTitle: {
+        color: 'rgba(255,255,255,0.55)',
+        fontSize: 12,
+        fontWeight: '700',
+        textTransform: 'uppercase',
+        letterSpacing: 0.5,
+        marginBottom: 8,
+        textAlign: 'center',
+    },
+    butsDivider: {
+        width: 1,
+        backgroundColor: 'rgba(255,255,255,0.1)',
+        alignSelf: 'stretch',
+    },
+    butCard: {
         backgroundColor: 'rgba(0,0,0,0.55)',
         borderRadius: 10,
         borderWidth: 1,
         borderColor: 'rgba(255,255,255,0.15)',
-        padding: 12,
+        padding: 10,
         marginBottom: 8,
     },
-    butInfo: { flex: 1 },
-    butName: { color: '#fff', fontWeight: '700' },
-    butSub: { color: 'rgba(255,255,255,0.75)', fontSize: 12 },
-    empty: { color: 'rgba(255,255,255,0.75)', textAlign: 'center', paddingVertical: 16 },
+    butName: { color: '#fff', fontWeight: '700', fontSize: 13 },
+    butSub: { color: 'rgba(255,255,255,0.75)', fontSize: 12, marginTop: 2 },
+    butActions: { flexDirection: 'row', gap: 6, marginTop: 8 },
+
+    empty: { color: 'rgba(255,255,255,0.75)', textAlign: 'center', paddingVertical: 8 },
+
+    modalOverlay: {
+        flex: 1,
+        backgroundColor: 'rgba(0,0,0,0.7)',
+        justifyContent: 'center',
+        alignItems: 'center',
+        padding: 20,
+    },
+    modalCard: {
+        width: '100%',
+        backgroundColor: '#1e293b',
+        borderRadius: 16,
+        borderWidth: 1,
+        borderColor: 'rgba(255,255,255,0.15)',
+        padding: 20,
+    },
+    modalTitle: { color: '#fff', fontSize: 18, fontWeight: '700', marginBottom: 16 },
+    modalLabel: { color: 'rgba(255,255,255,0.65)', fontSize: 12, marginBottom: 6 },
+    modalActions: { flexDirection: 'row', gap: 10 },
 })
